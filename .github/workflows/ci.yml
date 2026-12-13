@@ -367,7 +367,7 @@ jobs:
       - name: Tes dan build APK jam (Wear OS)
         working-directory: wear
         run: |
-          gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease \
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease \
             -PversionCode=$((1000000 + CODE)) -PversionName=0.1.$CODE
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/pacetara-wear-$CODE.apk"
       - name: Terbitkan rilis
