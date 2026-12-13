@@ -17,6 +17,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -70,7 +71,11 @@ class RunService : Service(), SensorEventListener {
         override fun onLocationResult(result: LocationResult) {
             val t = track ?: return
             if (_state.value.status != RunStatus.RUNNING) return
+            val nowNs = SystemClock.elapsedRealtimeNanos()
             for (l in result.locations) {
+                // Lokasi lama (cache fused location dari tempat lain) ditolak: jika diterima sebagai titik pertama,
+                // semua titik sesudahnya terlihat sebagai lompatan dan ikut ditolak filter kecepatan.
+                if (nowNs - l.elapsedRealtimeNanos > MAX_FIX_AGE_NS) continue
                 t.add(l.latitude, l.longitude, l.time, if (l.hasAltitude()) l.altitude else null, l.accuracy.toDouble())
             }
             _state.value = _state.value.copy(distanceM = t.distanceM)
@@ -189,6 +194,7 @@ class RunService : Service(), SensorEventListener {
     companion object {
         private const val CHANNEL_ID = "run"
         private const val NOTIFICATION_ID = 1
+        private const val MAX_FIX_AGE_NS = 10_000_000_000L
         const val ACTION_START = "start"
         const val ACTION_PAUSE = "pause"
         const val ACTION_RESUME = "resume"
