@@ -16,7 +16,7 @@ PaceTara adalah aplikasi Android untuk komunitas lari Indonesia: pelari membuat 
 | Login | Google atau email |
 | OTP nomor HP | WhatsApp lewat Baileys dengan nomor khusus, cadangan otomatis ke OTP email, kode mudah dipindah ke API resmi |
 | Verifikasi | Bertingkat. Level 1: email + nomor HP. Level 2: KTP (OCR) + selfie, foto tidak disimpan |
-| Lari | Tracking GPS langsung di aplikasi, plus impor dari Health Connect, Garmin, dan Strava |
+| Lari | Tracking GPS langsung di aplikasi (HP, atau aplikasi jam Wear OS yang mengirim lewat HP), plus impor dari Health Connect, Garmin, dan Strava |
 | Status lari | Dinyalakan pengguna, dibagikan per komunitas yang ia pilih, mati secara bawaan |
 | Chat | Pribadi dan komunitas, hanya teks dan gambar, tidak ujung-ke-ujung, riwayat tersimpan di server |
 | Langganan | Google Play Billing saja. Premium Rp29.000/bulan, Komunitas Pro Rp99.000/bulan |

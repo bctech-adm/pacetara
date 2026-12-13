@@ -42,6 +42,13 @@ double haversine(double lat1, double lng1, double lat2, double lng2) {
   return 2 * _earthR * math.asin(math.min(1.0, math.sqrt(h)));
 }
 
+/// Judul bawaan menurut jam mulai (lari dari HP maupun dari jam Wear OS).
+String defaultRunTitle(DateTime start) {
+  final h = start.hour;
+  final part = h < 11 ? 'pagi' : h < 15 ? 'siang' : h < 18 ? 'sore' : 'malam';
+  return 'Lari $part';
+}
+
 /// Batas penyaringan, disamakan dengan server.
 const maxSpeedMps = 12.5;
 const maxAccuracyM = 25.0;

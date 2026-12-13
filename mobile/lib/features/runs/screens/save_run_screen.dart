@@ -13,13 +13,6 @@ import '../route_map.dart';
 import '../runs_repository.dart';
 import '../track.dart';
 
-/// Judul bawaan menurut jam mulai.
-String defaultRunTitle(DateTime start) {
-  final h = start.hour;
-  final part = h < 11 ? 'pagi' : h < 15 ? 'siang' : h < 18 ? 'sore' : 'malam';
-  return 'Lari $part';
-}
-
 /// Setelah selesai merekam: judul, catatan, foto, visibilitas, lalu simpan (antrean upload).
 class SaveRunScreen extends ConsumerStatefulWidget {
   const SaveRunScreen({super.key});

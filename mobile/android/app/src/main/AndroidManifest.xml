@@ -77,6 +77,15 @@
                 <data android:scheme="pacetara" android:host="app" android:pathPrefix="/imports" />
             </intent-filter>
         </activity>
+        <!-- Lari dari aplikasi jam Wear OS (Wearable Data Layer, hanya dari aplikasi berpaket dan berkunci sama). -->
+        <service
+            android:name=".WearRunReceiverService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/pacetara/run/" />
+            </intent-filter>
+        </service>
         <!-- Health Connect (Android 14+): penjelasan pemakaian izin. -->
         <activity-alias
             android:name="ViewPermissionUsageActivity"

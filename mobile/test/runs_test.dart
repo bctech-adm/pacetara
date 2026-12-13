@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacetara/features/runs/recorder.dart';
 import 'package:pacetara/features/runs/runner_character.dart';
 import 'package:pacetara/features/runs/runs_repository.dart';
-import 'package:pacetara/features/runs/screens/save_run_screen.dart';
 import 'package:pacetara/features/runs/track.dart';
 
 const _degPerM = 1 / 111195;
@@ -230,5 +229,39 @@ void main() {
     expect(d.publicRoute, isEmpty);
     expect(d.photoIds, ['p1']);
     expect(d.summary.visibility, RunVisibility.community);
+  });
+
+  group('wearRunBody (lari dari jam Wear OS)', () {
+    Map<String, dynamic> wear() => {
+          'v': 1,
+          'clientRunId': '3f2b8c1e-9a4d-4c2b-8e1f-0a1b2c3d4e5f',
+          'startedAt': '2026-12-14T23:30:00.000Z',
+          'endedAt': '2026-12-15T00:05:12.400Z',
+          'segments': [
+            [
+              [-6.9, 107.6, 0.0, 700.0],
+              [-6.8999, 107.6, 4.0, null],
+            ],
+          ],
+        };
+
+    test('menjadi body POST /v1/runs dengan judul dan visibilitas bawaan', () {
+      final b = wearRunBody(wear())!;
+      expect(b['clientRunId'], '3f2b8c1e-9a4d-4c2b-8e1f-0a1b2c3d4e5f');
+      expect(b['title'], defaultRunTitle(DateTime.parse('2026-12-14T23:30:00.000Z').toLocal()));
+      expect(b['notes'], '');
+      expect(b['visibility'], 'community');
+      expect(b['startedAt'], '2026-12-14T23:30:00.000Z');
+      expect(b['endedAt'], '2026-12-15T00:05:12.400Z');
+      expect((b['segments'] as List).single, hasLength(2));
+    });
+
+    test('berkas tidak dikenali ditolak', () {
+      expect(wearRunBody({...wear(), 'v': 2}), isNull);
+      expect(wearRunBody({...wear(), 'clientRunId': '../../etc'}), isNull);
+      expect(wearRunBody({...wear(), 'startedAt': 'kemarin'}), isNull);
+      expect(wearRunBody({...wear(), 'segments': 'x'}), isNull);
+      expect(wearRunBody(<String, dynamic>{}), isNull);
+    });
   });
 }

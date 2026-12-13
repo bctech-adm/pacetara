@@ -358,6 +358,18 @@ jobs:
             --dart-define=ADMOB_BANNER_EVENTS=$ADMOB_BANNER_EVENTS \
             --dart-define=APP_LINKS_HOST=$APP_LINKS_HOST
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/pacetara-$CODE.apk"
+      # Aplikasi jam Wear OS (wear/, Kotlin): proyek Gradle terpisah tanpa wrapper, Gradle dipasang di sini.
+      # Kunci tanda tangan sama dengan APK HP (syarat Wearable Data Layer). versionCode jam = 1.000.000 + CODE
+      # agar berbeda dari APK HP bila keduanya kelak masuk listing Play yang sama.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.1.0"
+      - name: Tes dan build APK jam (Wear OS)
+        working-directory: wear
+        run: |
+          gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease \
+            -PversionCode=$((1000000 + CODE)) -PversionName=0.1.$CODE
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/pacetara-wear-$CODE.apk"
       - name: Terbitkan rilis
         if: steps.signing.outputs.signed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
@@ -373,7 +385,8 @@ jobs:
             --argjson size "$SIZE" --arg notes "$NOTES" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             '{versionCode:$code, versionName:$name, apkUrl:$url, sha256:$sha, sizeBytes:$size, notes:$notes, publishedAt:$at}' \
             > "$RUNNER_TEMP/latest.json"
-          gh release create "$TAG" "$APK" "$RUNNER_TEMP/latest.json" --latest \
+          # latest.json hanya untuk pembaruan APK HP; APK jam dipasang manual (adb) sampai rilis di Play.
+          gh release create "$TAG" "$APK" "$RUNNER_TEMP/pacetara-wear-$CODE.apk" "$RUNNER_TEMP/latest.json" --latest \
             --title "PaceTara 0.1.$CODE (uji)" --notes "$NOTES" --target "$GITHUB_SHA"
       - name: Hapus kunci dari runner
         if: always()

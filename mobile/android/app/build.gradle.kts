@@ -98,3 +98,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Menerima lari dari aplikasi jam Wear OS (WearRunReceiverService).
+    implementation("com.google.android.gms:play-services-wearable:19.0.0")
+}

@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/api/api_error.dart';
 import '../../core/http/api_client.dart';
 import '../auth/auth_controller.dart';
+import 'track.dart';
 
 enum RunVisibility { public, community, private }
 
@@ -189,6 +190,28 @@ class PendingUpload {
       );
 }
 
+final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+/// Lari dari aplikasi jam Wear OS (dikirim lewat Wearable Data Layer, ditulis ke `wear_inbox/` oleh
+/// WearRunReceiverService) menjadi body POST /v1/runs. Jam hanya mengirim waktu dan titik; judul dan
+/// visibilitas memakai bawaan yang sama dengan rekaman di HP. Null jika berkas tidak dikenali.
+Map<String, dynamic>? wearRunBody(Map<String, dynamic> j) {
+  final id = j['clientRunId'];
+  final started = DateTime.tryParse(j['startedAt'] as String? ?? '');
+  final ended = DateTime.tryParse(j['endedAt'] as String? ?? '');
+  final segments = j['segments'];
+  if (j['v'] != 1 || id is! String || !_uuid.hasMatch(id) || started == null || ended == null || segments is! List) return null;
+  return {
+    'clientRunId': id,
+    'title': defaultRunTitle(started.toLocal()),
+    'notes': '',
+    'visibility': RunVisibility.community.name,
+    'startedAt': started.toUtc().toIso8601String(),
+    'endedAt': ended.toUtc().toIso8601String(),
+    'segments': segments,
+  };
+}
+
 class UploadQueue {
   UploadQueue(this._repo, [this._ownerId]);
   final RunsRepository _repo;
@@ -249,8 +272,27 @@ class UploadQueue {
     return run;
   }
 
-  /// Mencoba mengunggah semua antrean; mengembalikan jumlah yang berhasil.
+  /// Memindahkan lari dari jam (`wear_inbox/`) ke antrean akun yang login. Berkas inbox selalu dihapus
+  /// setelah dibaca, termasuk yang rusak, agar rute tidak tertinggal di HP.
+  Future<void> importWear() async {
+    if (_ownerId == null) return;
+    final inbox = Directory('${(await getApplicationSupportDirectory()).path}/wear_inbox');
+    if (!inbox.existsSync()) return;
+    for (final f in inbox.listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
+      Map<String, dynamic>? body;
+      try {
+        body = wearRunBody(jsonDecode(await f.readAsString()) as Map<String, dynamic>);
+      } catch (_) {
+        // berkas rusak dibuang
+      }
+      if (body != null) await enqueue(body, const []);
+      await f.delete();
+    }
+  }
+
+  /// Mencoba mengunggah semua antrean (termasuk lari baru dari jam); mengembalikan jumlah yang berhasil.
   Future<int> flush() async {
+    await importWear().catchError((_) {});
     var ok = 0;
     for (final item in await list()) {
       try {
