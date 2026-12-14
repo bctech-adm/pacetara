@@ -274,7 +274,7 @@ void main() {
           'a': a,
           'd': d,
           'hr': ?hr,
-          if (lat != null) 'lat': lat,
+          'lat': ?lat,
           if (lat != null) 'lng': 107.6,
         };
 
