@@ -49,4 +49,20 @@ class RunTrackTest {
             t.toJson("3f2b8c1e-9a4d-4c2b-8e1f-0a1b2c3d4e5f", start + 4_500),
         )
     }
+
+    @Test
+    fun pesanLangsungUntukHp() {
+        val t = RunTrack(start)
+        t.add(-6.9, 107.6, start, 700.0, 5.0)
+        t.newSegment()
+        assertEquals(-6.9, t.lastPoint!!.lat, 0.0)
+        assertEquals(
+            """{"v":1,"s":"running","t":1765000000000,"a":4200,"d":12.3,"hr":142,"lat":-6.900000,"lng":107.600000}""",
+            liveJson("running", start, 4_200, 12.34, 142, t.lastPoint),
+        )
+        assertEquals(
+            """{"v":1,"s":"stopped","t":1765000000000,"a":0,"d":0.0}""",
+            liveJson("stopped", start, 0, 0.0, null, null),
+        )
+    }
 }

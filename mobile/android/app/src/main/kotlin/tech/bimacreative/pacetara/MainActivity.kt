@@ -7,7 +7,10 @@ import android.net.Uri
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import com.google.android.gms.wearable.MessageClient
+import com.google.android.gms.wearable.Wearable
 
 // FlutterFragmentActivity: plugin `health` meminta izin Health Connect lewat registerForActivityResult.
 class MainActivity : FlutterFragmentActivity() {
@@ -50,6 +53,26 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pacetara/launch").setMethodCallHandler { call, result ->
             if (call.method == "launchAction") result.success(intent?.action) else result.notImplemented()
         }
+        // Lari yang sedang direkam di jam Wear OS (pesan /pacetara/live tiap ±2 detik) diteruskan ke tab Lari,
+        // hanya selama Dart mendengarkan. Hanya dari aplikasi jam berpaket dan berkunci sama; tidak di-log.
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "pacetara/wear_live").setStreamHandler(
+            object : EventChannel.StreamHandler {
+                private var listener: MessageClient.OnMessageReceivedListener? = null
+
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    val l = MessageClient.OnMessageReceivedListener { ev ->
+                        if (ev.path == WEAR_LIVE_PATH && ev.data.size <= 1024) events.success(String(ev.data, Charsets.UTF_8))
+                    }
+                    listener = l
+                    Wearable.getMessageClient(this@MainActivity).addListener(l)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    listener?.let { Wearable.getMessageClient(this@MainActivity).removeListener(it) }
+                    listener = null
+                }
+            },
+        )
     }
 
     /**
@@ -79,6 +102,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private companion object {
+        const val WEAR_LIVE_PATH = "/pacetara/live"
         val COMPLETE_CODE = Regex("^[A-Za-z0-9_-]{20,100}$")
         val INVITE_PATH = Regex("^/j/([A-Za-z2-9]{8})$")
     }

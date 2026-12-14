@@ -15,6 +15,7 @@ import '../recorder.dart';
 import '../route_map.dart';
 import '../runner_character.dart';
 import '../track.dart';
+import '../watch_live.dart';
 
 /// Posisi saat belum merekam, hanya jika izin lokasi SUDAH diberikan (tidak memunculkan dialog izin).
 final idlePositionProvider = FutureProvider.autoDispose<LatLng?>((ref) async {
@@ -170,12 +171,16 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
     ref.watch(liveShareProvider); // pengirim status lari hidup selama layar Lari ada
     final theme = Theme.of(context);
     final track = s.track;
-    final segments = [for (final seg in track?.segments ?? const <List<TrackPoint>>[]) [for (final p in seg) LatLng(p.lat, p.lng)]];
+    // Lari yang sedang direkam di jam Wear OS; hanya saat HP sendiri tidak merekam.
+    final watch = s.status == RecorderStatus.idle ? ref.watch(watchLiveProvider) : null;
+    final shownSegments = watch?.segments ?? track?.segments ?? const <List<TrackPoint>>[];
+    final segments = [for (final seg in shownSegments) [for (final p in seg) LatLng(p.lat, p.lng)]];
     final character = ref.watch(runnerCharacterProvider);
-    final lastPoint = track?.last;
+    final lastPoint = watch?.last ?? track?.last;
     final runnerAt = lastPoint != null
         ? LatLng(lastPoint.lat, lastPoint.lng)
         : (s.status == RecorderStatus.idle ? ref.watch(idlePositionProvider).value : null);
+    final moving = s.status == RecorderStatus.recording || watch?.status == WatchRunStatus.running;
     final active = s.status == RecorderStatus.recording || s.status == RecorderStatus.paused;
     final idleLike = s.status == RecorderStatus.idle || s.status == RecorderStatus.finished;
 
@@ -187,11 +192,13 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
               Positioned.fill(
                 child: RouteMap(
                   segments: segments,
-                  follow: s.status == RecorderStatus.recording,
+                  follow: moving,
                   showEndpoints: false,
                   runnerAt: runnerAt,
-                  runnerHeading: track == null ? null : headingFromTrack(track.segments.last),
-                  runnerMoving: s.status == RecorderStatus.recording,
+                  runnerHeading: watch != null
+                      ? headingFromTrack(watch.segments.last)
+                      : (track == null ? null : headingFromTrack(track.segments.last)),
+                  runnerMoving: moving,
                   character: character,
                   onLocate: _locate,
                 ),
@@ -245,6 +252,7 @@ class _RecordScreenState extends ConsumerState<RecordScreen> {
                             ? const Padding(padding: EdgeInsets.only(top: 12), child: CharacterPickerCard())
                             : const SizedBox(width: double.infinity),
                       ),
+                      if (watch != null) Padding(padding: const EdgeInsets.only(top: 12), child: _WatchLiveCard(watch: watch)),
                     ]),
                   ),
                 ),
@@ -615,6 +623,40 @@ class _GpsBadge extends StatelessWidget {
         const SizedBox(width: 6),
         Text(text, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w700)),
       ]),
+    );
+  }
+}
+
+/// Ringkasan lari yang sedang direkam di jam (dari pesan langsung jam, tidak disimpan di HP).
+class _WatchLiveCard extends StatelessWidget {
+  const _WatchLiveCard({required this.watch});
+  final WatchLive watch;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final paused = watch.status == WatchRunStatus.paused;
+    final parts = [
+      '${formatDistanceKm(watch.distanceM)} km',
+      formatDuration(watch.activeSeconds),
+      if (watch.heartRate != null) '${watch.heartRate} bpm',
+    ];
+    return Card(
+      key: const Key('watch-live'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(children: [
+          Icon(Icons.watch_rounded, color: theme.colorScheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(paused ? 'Lari di jam dijeda' : 'Lari direkam di jam', style: theme.textTheme.titleSmall),
+              Text(parts.join(' · '), style: theme.textTheme.bodySmall),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }

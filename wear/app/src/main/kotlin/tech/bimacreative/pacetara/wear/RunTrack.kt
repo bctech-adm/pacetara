@@ -52,6 +52,8 @@ class RunTrack(val startedAtMs: Long) {
         return true
     }
 
+    val lastPoint: TrackPoint? get() = segments.lastOrNull { it.isNotEmpty() }?.last()
+
     /** Segmen baru setelah jeda (jarak antar-segmen tidak dihitung). */
     fun newSegment() {
         if (segments.last().isNotEmpty()) segments.add(mutableListOf())
@@ -68,4 +70,16 @@ class RunTrack(val startedAtMs: Long) {
         return """{"v":1,"clientRunId":"$clientRunId","startedAt":"${Instant.ofEpochMilli(startedAtMs)}",""" +
             """"endedAt":"${Instant.ofEpochMilli(endedAtMs)}","segments":$segs}"""
     }
+}
+
+/**
+ * Pesan langsung ke HP selama merekam (`/pacetara/live`, versi 1): status, waktu aktif, jarak, detak jantung,
+ * dan titik terakhir. HP hanya menampilkannya di tab Lari; tidak disimpan dan tidak dikirim ke server.
+ */
+fun liveJson(status: String, startedAtMs: Long, activeMs: Long, distanceM: Double, heartRate: Int?, point: TrackPoint?): String {
+    val sb = StringBuilder()
+    sb.append(String.format(Locale.US, """{"v":1,"s":"%s","t":%d,"a":%d,"d":%.1f""", status, startedAtMs, activeMs, distanceM))
+    if (heartRate != null) sb.append(""","hr":""").append(heartRate)
+    if (point != null) sb.append(String.format(Locale.US, ""","lat":%.6f,"lng":%.6f""", point.lat, point.lng))
+    return sb.append('}').toString()
 }

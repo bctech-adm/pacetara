@@ -7,6 +7,7 @@ import 'package:pacetara/features/runs/recorder.dart';
 import 'package:pacetara/features/runs/runner_character.dart';
 import 'package:pacetara/features/runs/runs_repository.dart';
 import 'package:pacetara/features/runs/track.dart';
+import 'package:pacetara/features/runs/watch_live.dart';
 
 const _degPerM = 1 / 111195;
 
@@ -262,6 +263,45 @@ void main() {
       expect(wearRunBody({...wear(), 'startedAt': 'kemarin'}), isNull);
       expect(wearRunBody({...wear(), 'segments': 'x'}), isNull);
       expect(wearRunBody(<String, dynamic>{}), isNull);
+    });
+  });
+
+  group('applyWatchMessage (lari langsung dari jam)', () {
+    Map<String, dynamic> msg(String s, {int a = 0, double d = 0, double? lat, int? hr, int t = 1765000000000}) => {
+          'v': 1,
+          's': s,
+          't': t,
+          'a': a,
+          'd': d,
+          'hr': ?hr,
+          if (lat != null) 'lat': lat,
+          if (lat != null) 'lng': 107.6,
+        };
+
+    test('menyusun rute, jeda memulai segmen baru, stopped mengosongkan', () {
+      var w = applyWatchMessage(null, msg('running', a: 2000, d: 0, lat: -6.9, hr: 140))!;
+      expect(w.status, WatchRunStatus.running);
+      expect(w.heartRate, 140);
+      w = applyWatchMessage(w, msg('running', a: 4000, d: 10, lat: -6.8999))!;
+      w = applyWatchMessage(w, msg('paused', a: 5000, d: 10))!;
+      expect(w.status, WatchRunStatus.paused);
+      expect(w.segments.single, hasLength(2));
+      w = applyWatchMessage(w, msg('running', a: 7000, d: 20, lat: -6.8998))!;
+      expect(w.segments, hasLength(2));
+      expect(w.last!.lat, -6.8998);
+      expect(w.activeSeconds, 7);
+      expect(w.distanceM, 20);
+      expect(applyWatchMessage(w, msg('stopped')), isNull);
+    });
+
+    test('lari baru di jam memulai rute baru; pesan tak dikenal diabaikan', () {
+      final w = applyWatchMessage(null, msg('running', lat: -6.9))!;
+      final other = applyWatchMessage(w, msg('running', lat: -6.8, t: 1765000999000))!;
+      expect(other.segments.single.single.lat, -6.8);
+      expect(applyWatchMessage(w, {...msg('running'), 'v': 2}), same(w));
+      expect(applyWatchMessage(w, {...msg('running'), 't': 'x'}), same(w));
+      expect(applyWatchMessage(w, {...msg('running'), 's': 'lompat'}), same(w));
+      expect(applyWatchMessage(null, {...msg('running', lat: 200)})!.last, isNull);
     });
   });
 }

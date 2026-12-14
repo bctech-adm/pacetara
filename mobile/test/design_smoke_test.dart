@@ -14,6 +14,7 @@ import 'package:pacetara/features/communities/screens/my_communities_screen.dart
 import 'package:pacetara/features/feed/feed_screens.dart';
 import 'package:pacetara/features/profile/profile_screen.dart';
 import 'package:pacetara/features/runs/screens/record_screen.dart';
+import 'package:pacetara/features/runs/watch_live.dart';
 
 /// Tes asap tampilan: layar utama dirender dengan tema PaceTara yang sebenarnya (terang dan gelap).
 /// Galat layout yang di build rilis hanya muncul sebagai layar kosong akan gagal di sini.
@@ -54,7 +55,11 @@ Dio fakeDio() => Dio()
   }));
 
 Widget scope(AuthController Function() auth, Widget child) => ProviderScope(
-      overrides: [dioProvider.overrideWithValue(fakeDio()), authControllerProvider.overrideWith(auth)],
+      overrides: [
+        dioProvider.overrideWithValue(fakeDio()),
+        authControllerProvider.overrideWith(auth),
+        watchMessagesProvider.overrideWithValue(const Stream.empty()),
+      ],
       child: child,
     );
 

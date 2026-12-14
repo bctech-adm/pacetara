@@ -28,6 +28,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -66,6 +68,8 @@ class RunService : Service(), SensorEventListener {
     private val sensors by lazy { getSystemService(SensorManager::class.java) }
     private var track: RunTrack? = null
     private var clientRunId = ""
+    private var phoneNodes: List<String> = emptyList()
+    private var phoneNodesAtMs = 0L
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -79,6 +83,7 @@ class RunService : Service(), SensorEventListener {
                 t.add(l.latitude, l.longitude, l.time, if (l.hasAltitude()) l.altitude else null, l.accuracy.toDouble())
             }
             _state.value = _state.value.copy(distanceM = t.distanceM)
+            sendLive("running", t)
         }
     }
 
@@ -125,12 +130,32 @@ class RunService : Service(), SensorEventListener {
         if (s.status != RunStatus.RUNNING) return
         track?.newSegment()
         _state.value = s.copy(status = RunStatus.PAUSED, activeMs = s.activeNow(System.currentTimeMillis()), resumedAtMs = null)
+        track?.let { sendLive("paused", it) }
     }
 
     private fun resume() {
         val s = _state.value
         if (s.status != RunStatus.PAUSED) return
         _state.value = s.copy(status = RunStatus.RUNNING, resumedAtMs = System.currentTimeMillis())
+        track?.let { sendLive("running", it) }
+    }
+
+    /** Pesan langsung ke HP yang tersambung (lihat liveJson). Gagal kirim diabaikan: hanya tampilan. */
+    private fun sendLive(status: String, t: RunTrack) {
+        val s = _state.value
+        val json = liveJson(status, t.startedAtMs, s.activeNow(System.currentTimeMillis()), t.distanceM, s.heartRate, t.lastPoint)
+        scope.launch { runCatching { sendToPhones(json) } }
+    }
+
+    private suspend fun sendToPhones(json: String) {
+        val now = System.currentTimeMillis()
+        // Daftar HP tersambung di-cache 30 detik agar tidak ditanyakan setiap 2 detik.
+        if (now - phoneNodesAtMs > 30_000) {
+            phoneNodes = Wearable.getNodeClient(this).connectedNodes.await().map { it.id }
+            phoneNodesAtMs = now
+        }
+        val bytes = json.toByteArray()
+        for (id in phoneNodes) Wearable.getMessageClient(this).sendMessage(id, LIVE_PATH, bytes).await()
     }
 
     private fun finish(save: Boolean) {
@@ -140,14 +165,12 @@ class RunService : Service(), SensorEventListener {
         sensors.unregisterListener(this)
         _state.value = RunUi()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        if (!save || t.pointCount < 2) {
-            stopSelf()
-            return
-        }
-        val json = t.toJson(clientRunId, System.currentTimeMillis())
+        val stopped = liveJson("stopped", t.startedAtMs, 0, 0.0, null, null)
+        val json = if (save && t.pointCount >= 2) t.toJson(clientRunId, System.currentTimeMillis()) else null
         scope.launch {
             try {
-                RunSync.push(this@RunService, RunSync.save(this@RunService, clientRunId, json))
+                runCatching { sendToPhones(stopped) }
+                if (json != null) RunSync.push(this@RunService, RunSync.save(this@RunService, clientRunId, json))
             } catch (_: Exception) {
                 // Tetap di files/pending; dikirim ulang saat aplikasi dibuka.
             } finally {
@@ -195,6 +218,7 @@ class RunService : Service(), SensorEventListener {
         private const val CHANNEL_ID = "run"
         private const val NOTIFICATION_ID = 1
         private const val MAX_FIX_AGE_NS = 10_000_000_000L
+        private const val LIVE_PATH = "/pacetara/live"
         const val ACTION_START = "start"
         const val ACTION_PAUSE = "pause"
         const val ACTION_RESUME = "resume"
