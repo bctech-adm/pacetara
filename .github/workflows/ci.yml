@@ -251,8 +251,8 @@ jobs:
           docker push $REF:${GITHUB_SHA::12}
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then docker tag $REF:ci $REF:${GITHUB_REF_NAME} && docker push $REF:${GITHUB_REF_NAME}; fi
 
-  # Tag `latest` hanya dipasang setelah SEMUA image lolos tes dan Trivy, agar deployer di VPS
-  # (yang memantau `latest`) tidak pernah menarik campuran versi lama dan baru.
+  # Tag `latest` hanya dipasang setelah SEMUA image lolos tes dan Trivy, agar tidak pernah ada campuran versi lama dan
+  # baru. VPS tidak lagi memantau `latest` (KEPUTUSAN #323): rilis lewat job `release-infra` di bawah.
   promote:
     name: Tandai image sebagai latest
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -275,6 +275,76 @@ jobs:
             REF=ghcr.io/$OWNER/pacetara-$n
             docker buildx imagetools create -t $REF:latest $REF:${GITHUB_SHA::12}
           done
+
+  # Rilis ke VPS (KEPUTUSAN #323): ganti pin image pacetara di repo infra ke commit ini (tag <sha12> + digest), buka PR
+  # dengan auto-merge. Merge setelah 6 pemeriksaan repo infra lolos → workflow `deploy` repo infra → infra-deploy di VPS.
+  # Tanpa secret INFRA_RELEASE_TOKEN (fine-grained: hanya repo infra, Contents + Pull requests RW) job dilewati.
+  release-infra:
+    name: PR rilis ke repo infra
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [promote]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      INFRA_REPO: BIma-Creative-Tech/infra
+      STACK_FILE: web/clients/pacetara/docker-compose.override.yml
+    steps:
+      - name: Cek token
+        id: tok
+        env:
+          TOKEN: ${{ secrets.INFRA_RELEASE_TOKEN }}
+        run: |
+          if [[ -z "$TOKEN" ]]; then
+            echo "::warning::secret INFRA_RELEASE_TOKEN belum diisi; rilis ke VPS dilewati (buat PR pin di repo infra manual)"
+            echo "ok=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >>"$GITHUB_OUTPUT"
+          fi
+      - if: steps.tok.outputs.ok == 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.tok.outputs.ok == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: steps.tok.outputs.ok == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.INFRA_REPO }}
+          token: ${{ secrets.INFRA_RELEASE_TOKEN }}
+          path: infra
+      - name: Ganti pin image dan buka PR (auto-merge)
+        if: steps.tok.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          OWNER=${GITHUB_REPOSITORY_OWNER,,}
+          TAG=${GITHUB_SHA::12}
+          cd infra
+          for n in backend wa-otp admin backup web; do
+            REF=ghcr.io/$OWNER/pacetara-$n
+            DIGEST=$(docker buildx imagetools inspect "$REF:$TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest $REF:$TAG tidak valid: $DIGEST"; exit 1; }
+            grep -qE "image: $REF:[0-9a-f]{12}@sha256:[0-9a-f]{64}$" "$STACK_FILE" \
+              || { echo "::error::pin $REF tidak ditemukan di $STACK_FILE"; exit 1; }
+            sed -E -i "s#(image: $REF):[0-9a-f]{12}@sha256:[0-9a-f]{64}\$#\1:$TAG@$DIGEST#" "$STACK_FILE"
+          done
+          if git diff --quiet; then echo "pin sudah $TAG, tidak ada PR"; exit 0; fi
+          BRANCH="release/pacetara-$TAG"
+          git config user.name "pacetara-ci"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git commit -qam "release(pacetara): $TAG" -m "Pin image pacetara ke ${GITHUB_REPOSITORY}@${GITHUB_SHA} (CI run ${GITHUB_RUN_ID})."
+          git push -q origin "$BRANCH"
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          gh pr create --repo "$INFRA_REPO" --head "$BRANCH" --base main \
+            --title "release(pacetara): $TAG" \
+            --body "Rilis otomatis dari ${GITHUB_REPOSITORY}@${GITHUB_SHA} (CI run ${RUN_URL}). Mengganti 7 pin image pacetara di ${STACK_FILE} ke tag ${TAG} + digest. Auto-merge setelah pemeriksaan lolos, lalu workflow deploy. Rollback = revert PR ini."
+          gh pr merge "$BRANCH" --repo "$INFRA_REPO" --auto --merge
 
   # APK uji bertanda tangan → GitHub Release + latest.json. Aplikasi membaca versi terbaru lewat
   # GET /v1/app/android/latest lalu menawarkan pembaruan.
