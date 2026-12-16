@@ -35,7 +35,7 @@ Aplikasi Android untuk komunitas lari Indonesia. Spesifikasi: [docs/PRD.md](docs
 3. Aplikasi otomatis terhubung ke server produksi (pace-api.bimacreative.tech).
 4. Setiap ada commit baru di `main` yang lolos CI, rilis APK baru terbit otomatis. Aplikasi menawarkan pembaruan saat dibuka, atau lewat Profil → Periksa pembaruan.
 
-Server juga diperbarui otomatis: container `pacetara-deployer` di VPS menarik image baru setiap 5 menit (docs/KEPUTUSAN.md #58). Lihat lognya dengan `sudo docker logs pacetara-deployer`.
+Server juga diperbarui otomatis (docs/KEPUTUSAN.md #323): setelah CI di `main` hijau, job `release-infra` membuka PR di repo infra (`BIma-Creative-Tech/infra`) yang mengganti pin image di `web/clients/pacetara/docker-compose.override.yml` ke commit ini (tag `<sha12>` + digest) dengan auto-merge. Setelah pemeriksaan repo infra lolos, PR ter-merge dan workflow `deploy` di repo infra memasangnya (`infra-deploy`, menunggu semua container sehat). Rollback = revert PR rilis di repo infra.
 
 ## Menjalankan di mesin sendiri
 
@@ -52,10 +52,11 @@ Panel admin: https://admin.localhost:8443 (sertifikat dari CA internal Caddy).
 
 ## Deploy ke VPS bersama (Traefik sudah ada) — kondisi saat ini
 
-Stack di `/opt/infra/web/clients/pacetara`, dijalankan dengan:
+Stack di `/opt/infra/web/clients/pacetara` (repo infra = sumber kebenaran untuk VPS: `docker-compose.yml` +
+`docker-compose.override.yml` berisi pin image, network `web-edge`, batas memori/CPU, Caddy nonaktif). Kedua berkas dimuat otomatis:
 
 ```sh
-sudo docker compose -f docker-compose.yml -f docker-compose.vps.yml up -d
+sudo docker compose up -d
 ```
 
 Rute Traefik: `infra/traefik/pacetara.yml` → `/opt/infra/traefik/dynamic/clients/`, lalu `sudo docker exec traefik kill -HUP 1`. Detail di docs/KEPUTUSAN.md #18–21.

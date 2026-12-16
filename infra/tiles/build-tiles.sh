@@ -1,6 +1,6 @@
 #!/bin/sh
 # Bangun (atau perbarui) data tile peta Indonesia, lalu nyalakan/muat ulang tileserver. Jalankan dari folder stack:
-#   ./infra/tiles/build-tiles.sh            # VPS bersama (docker-compose.vps.yml ikut dipakai)
+#   ./infra/tiles/build-tiles.sh            # VPS bersama (docker-compose.override.yml dari repo infra ikut dipakai)
 #   LOCAL=1 ./infra/tiles/build-tiles.sh    # lokal (hanya docker-compose.yml)
 # Data: OpenStreetMap (ODbL) via Geofabrik, diolah Planetiler ke skema OpenMapTiles. Butuh ±4 GB disk sementara dan
 # RAM sesuai TILES_BUILD_JAVA_OPTS (bawaan -Xmx2g); ±15–40 menit. Perbarui sebulan sekali sudah cukup.
@@ -10,7 +10,7 @@ set -eu
 if [ "${LOCAL:-}" = "1" ]; then
   C="docker compose"
 else
-  C="docker compose -f docker-compose.yml -f docker-compose.vps.yml"
+  C="docker compose -f docker-compose.yml -f docker-compose.override.yml"
 fi
 
 echo "[tiles] membangun indonesia.new.mbtiles dengan Planetiler..."
