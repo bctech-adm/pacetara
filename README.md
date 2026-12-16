@@ -178,6 +178,7 @@ Mesin verifikasi berjalan di dalam container `api` (tanpa konfigurasi tambahan, 
 
 - Otomatis setiap hari 02:30 WIB (`BACKUP_CRON`), terenkripsi `age`, diunggah ke `BACKUP_REMOTE`.
 - Manual: `docker compose exec backup backup.sh`
+- Layanan `backup` dan `s3` berjalan sebagai uid 1000 (bukan root, KEPUTUSAN #324). Server lama yang dulu menjalankannya sebagai root: sekali saja, sebelum `up -d` versi ini, `docker compose stop s3 backup` lalu `docker run --rm -v pacetara_s3data:/a -v pacetara_backups:/b alpine:3.24 chown -R 1000:1000 /a /b`.
 - Pulihkan (di mesin yang memegang private key age):
 
   ```sh

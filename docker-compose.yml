@@ -153,6 +153,9 @@ services:
   s3:
     image: chrislusf/seaweedfs:4.53
     restart: unless-stopped
+    # Non-root: uid/gid 1000 = user `seaweed` milik image (pemilik /data dan /etc/seaweedfs). Layanan backup
+    # memakai uid yang sama agar bisa membaca berkas 600 (KEPUTUSAN #324).
+    user: "1000:1000"
     environment:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
@@ -178,6 +181,7 @@ services:
   s3-init:
     image: chrislusf/seaweedfs:4.53
     restart: "no"
+    user: "1000:1000"
     depends_on:
       s3: { condition: service_healthy }
     environment:
